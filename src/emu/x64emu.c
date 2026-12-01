@@ -100,6 +100,12 @@ static void internalX64Setup(x64emu_t* emu, box64context_t *context, uintptr_t s
     // setup fpu regs
     reset_fpu(emu);
     emu->mxcsr.x32 = 0x1f80;
+    /*
+     * This setup is shared by heap and stack-created emulators. Initialize the
+     * added ZMM high halves here; reset_fpu() also serves x87 initialization
+     * instructions, which must not clear vector registers.
+     */
+    memset(emu->zmm_hi256, 0, sizeof(emu->zmm_hi256));
     // want some new jmpbuf for error recovery
     emu->flags.need_jmpbuf = 1;
     reset_deferred_signal(emu);
@@ -245,6 +251,8 @@ void CloneEmu(x64emu_t *newemu, const x64emu_t* emu)
     newemu->top = emu->top;
     newemu->fpu_stack = emu->fpu_stack;
     memcpy(newemu->ymm256, emu->ymm256, sizeof(emu->ymm256));
+    /* Preserve the part of each ZMM that is outside the existing YMM storage. */
+    memcpy(newemu->zmm_hi256, emu->zmm_hi256, sizeof(emu->zmm_hi256));
     newemu->df = emu->df;
     newemu->op1 = emu->op1;
     newemu->op2 = emu->op2;
@@ -267,6 +275,8 @@ void CopyEmu(x64emu_t *newemu, const x64emu_t* emu)
     memcpy(newemu->x87, emu->x87, sizeof(emu->x87));
     memcpy(newemu->mmx, emu->mmx, sizeof(emu->mmx));
     memcpy(newemu->ymm256, emu->ymm256, sizeof(emu->ymm256));
+    /* Preserve the part of each ZMM that is outside the existing YMM storage. */
+    memcpy(newemu->zmm_hi256, emu->zmm_hi256, sizeof(emu->zmm_hi256));
     memcpy(newemu->fpu_ld, emu->fpu_ld, sizeof(emu->fpu_ld));
     memcpy(newemu->fpu_ll, emu->fpu_ll, sizeof(emu->fpu_ll));
     newemu->fpu_tags = emu->fpu_tags;

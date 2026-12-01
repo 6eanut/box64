@@ -292,6 +292,14 @@ void EmuRun(x64emu_t* emu, int use_dynarec, int no_alt)
                 skip = 0;
                 if (BOX64ENV(dynarec_test))
                     emu->test.clean = 0;
+                /*
+                 * MVP path 2: a translator DEFAULT leaves this guest instruction
+                 * without native code. After the preceding block has synchronized
+                 * its cached state, execute one interpreter step at the same RIP.
+                 * For EVEX.512 VPADDD this reaches RunEVEX512; its returned PC
+                 * lets the dispatch loop resume native execution afterwards.
+                 * This path is fallback support, not an RVV implementation.
+                 */
                 Run(emu, 1);
             } else {
                 dynarec_log(LOG_DEBUG, "%04d|Running DynaRec Block @%p (%p) of %d x64 insts (hash=0x%x) emu=%p\n", GetTID(), (void*)R_RIP, block->block, block->isize, block->hash, emu);

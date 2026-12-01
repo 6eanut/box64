@@ -108,6 +108,8 @@ typedef struct callret_s callret_t;
 
 #define XMMOFF(a)   (offsetof(x64emu_t, ymm256) + (a) * sizeof(avx_regs_t) + offsetof(avx_regs_t, r.lo))
 #define YMMOFF(a)   (offsetof(x64emu_t, ymm256) + (a) * sizeof(avx_regs_t) + offsetof(avx_regs_t, r.hi))
+// Only the high 256 bits live here; XMMOFF/YMMOFF supply the separate low half.
+#define ZMMHI256OFF(a) (offsetof(x64emu_t, zmm_hi256) + (a) * sizeof(avx_regs_t))
 
 #define RSP_CLASS_BARRIER 0
 #define RSP_CLASS_PUSH    1

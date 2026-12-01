@@ -49,6 +49,59 @@ static const char* avx_map_string(uint16_t m)
     }
 }
 
+/*
+ * MVP path 1: portable reference execution of EVEX.512 VPADDD.
+ * FillVEXFromEVEX has already rejected masks, zero masking, broadcast/rounding
+ * and unsupported high register extensions. addr points at FE, not at 62.
+ * Return the next guest PC on success, or zero for normal unsupported-opcode
+ * handling. This helper does not advertise an AVX-512 CPUID feature.
+ */
+static uintptr_t RunEVEX512(x64emu_t* emu, vex_t vex, uintptr_t addr)
+{
+    /*
+     * Only 66/0F/W0/FE with 512-bit register operands is implemented.
+     * In register form rex.x extends source 2 into ZMM16-31, outside this MVP.
+     * Reject everything else before changing any architectural state.
+     */
+    if(!vex.evex || vex.m!=VEX_M_0F || vex.p!=VEX_P_66 || vex.l!=2 || vex.rex.w || vex.rex.x)
+        return 0;
+    if(PK(0)!=0xFE)
+        return 0;
+    uint8_t nextop = PK(1);
+    if((nextop&0xC0)!=0xC0)
+        return 0;
+
+    // ModRM.reg is the destination; vvvv is source 1; ModRM.r/m is source 2.
+    int gd = ((nextop>>3)&7) + (vex.rex.r?8:0);
+    int ed = (nextop&7) + (vex.rex.b?8:0);
+    int v = vex.v;
+
+    /*
+     * Read all sources before writing any destination, including gd == v/ed.
+     * Unsigned 32-bit addition gives the required modulo-2^32 lane arithmetic.
+     * The three loops read lanes 0-3, 4-7 and 8-15 respectively.
+     * VPADDD does not change x86 integer flags or floating-point state.
+     */
+    uint32_t tmp[16];
+    for(int i=0; i<4; ++i)
+        tmp[i] = getXMM(emu, v)->ud[i] + getXMM(emu, ed)->ud[i];
+    for(int i=0; i<4; ++i)
+        tmp[4+i] = getYMM(emu, v)->ud[i] + getYMM(emu, ed)->ud[i];
+    for(int i=0; i<8; ++i)
+        tmp[8+i] = emu->zmm_hi256[v].ud[i] + emu->zmm_hi256[ed].ud[i];
+
+    // A 512-bit result replaces every lane across all three backing pieces.
+    for(int i=0; i<4; ++i)
+        getXMM(emu, gd)->ud[i] = tmp[i];
+    for(int i=0; i<4; ++i)
+        getYMM(emu, gd)->ud[i] = tmp[4+i];
+    for(int i=0; i<8; ++i)
+        emu->zmm_hi256[gd].ud[i] = tmp[8+i];
+
+    // Register VPADDD consumes just FE + ModRM here; EVEX was consumed above.
+    return addr+2;
+}
+
 #ifdef TEST_INTERPRETER
 uintptr_t TestAVX(x64test_t *test, vex_t vex, uintptr_t addr, int *step)
 #else
@@ -56,6 +109,9 @@ uintptr_t RunAVX(x64emu_t *emu, vex_t vex, uintptr_t addr, int *step)
 #endif
 {
 #ifdef TEST_INTERPRETER
+    // Use the same reference semantics for the DynaRec shadow interpreter.
+    if(vex.l==2)
+        return RunEVEX512(test->emu, vex, addr);
     if( (vex.m==VEX_M_0F) && (vex.p==VEX_P_NONE))
         addr = TestAVX_0F(test, vex, addr, step);
     else  if( (vex.m==VEX_M_0F38) && (vex.p==VEX_P_NONE))
@@ -80,6 +136,12 @@ uintptr_t RunAVX(x64emu_t *emu, vex_t vex, uintptr_t addr, int *step)
         addr = TestAVX_F30F3A(test, vex, addr, step);
     else addr = 0;
 #else
+    /*
+     * Route 512 bits before the existing handlers: their boolean vex.l checks
+     * only distinguish XMM from YMM and cannot implement a ZMM operation.
+     */
+    if(vex.l==2)
+        return RunEVEX512(emu, vex, addr);
     uint8_t opcode = PK(0);
     if( (vex.m==VEX_M_0F) && (vex.p==VEX_P_NONE))
         addr = RunAVX_0F(emu, vex, addr, step);

@@ -40,7 +40,8 @@ typedef struct rex_s {
 #define VEX_M_0F3A  3
 typedef struct vex_s {
     rex_t       rex;
-    uint16_t    l:1;
+    // VEX uses 0/1; the limited EVEX path also needs 2 for a 512-bit vector.
+    uint16_t    l:2;
     uint16_t    p:2;    //0: none, 1: 0x66, 2:0xF3, 3: 0xF2
     uint16_t    v:4;    // src register
     uint16_t    m:5;    // opcode map
@@ -101,7 +102,9 @@ static inline int FillVEXFromEVEX(vex_t* vex, rex_t rex, uint8_t p0, uint8_t p1,
         return 0;
     if(m != VEX_M_0F && m != VEX_M_0F38 && m != VEX_M_0F3A)
         return 0;
-    if(l > 1)           // no ZMM state yet
+    // Admit 128/256/512-bit vector lengths. LL=3 is unsupported here;
+    // broadcast, embedded rounding and opmask forms remain rejected below.
+    if(l > 2)
         return 0;
     if(!(p0 & 0x10))    // no high-16 destination register state yet
         return 0;
@@ -120,6 +123,7 @@ static inline int FillVEXFromEVEX(vex_t* vex, rex_t rex, uint8_t p0, uint8_t p1,
     vex->l = l;
     vex->v = ((~p1) >> 3) & 0x0f;
     vex->m = m;
+    // Keep EVEX provenance: a wide vector must never enter a VEX-only handler.
     vex->evex = 1;
     return 1;
 }

@@ -520,6 +520,11 @@ x64emurun:
                 goto fini;
             }
             break;
+        /*
+         * Interpreter EVEX entry. The shared decoder supplies prefix fields;
+         * RunAVX/TestAVX select RunEVEX512 for the supported 512-bit form.
+         * The same entry is used after a DynaRec unsupported-opcode fallback.
+         */
         case 0x62:                  /* EVEX prefix / BOUND Gd, Ed */
             nextop = F8;
             if(!rex.is32bits) {

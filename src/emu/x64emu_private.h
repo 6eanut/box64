@@ -189,6 +189,17 @@ typedef struct x64emu_s {
     void*       res_state_32;  //32bits version of res_state
     void*       res_state_64;
     #endif
+    /*
+     * Experimental VPADDD MVP: ZMM0-15 reuse the existing low 256-bit state:
+     *   bits   0..127: getXMM(emu, reg)
+     *   bits 128..255: getYMM(emu, reg) (only the high half of YMM)
+     *   bits 256..511: zmm_hi256[reg]
+     * Keeping the low pieces shared makes legacy MOVD inputs/results visible
+     * to EVEX arithmetic. Do not treat these three pieces as contiguous memory.
+     * Append this storage so existing DynaRec field offsets stay unchanged.
+     * ZMM16-31, opmasks and extended-state/signal integration are not added here.
+     */
+    avx_regs_t zmm_hi256[16];
 } x64emu_t;
 
 #define EMUTYPE_NONE    0

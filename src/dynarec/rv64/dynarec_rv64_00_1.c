@@ -216,16 +216,27 @@ uintptr_t dynarec64_00_1(dynarec_rv64_t* dyn, uintptr_t addr, uintptr_t ip, int 
                 // BOUND here
                 DEFAULT;
             } else {
-                INST_NAME("Illegal 62");
-                if (BOX64DRENV(dynarec_safeflags) > 1) {
-                    READFLAGS(X_PEND);
+                /*
+                 * 62 is already consumed; read the three EVEX payload bytes.
+                 * Reuse the interpreter decoder, then try the narrow RVV MVP.
+                 */
+                vex_t vex = {0};
+                uint8_t p0 = F8;
+                uint8_t p1 = F8;
+                uint8_t p2 = F8;
+                if (!FillVEXFromEVEX(&vex, rex, p0, p1, p2)
+                    || !(retaddr = dynarec64_EVEX512(dyn, addr, ip, ninst, vex, ok, need_epilog))) {
+                    /*
+                     * Unsupported form or host vector width: stop translation
+                     * before this guest instruction. The normal dispatcher will
+                     * try the interpreter at its original RIP. Do not emit UDF,
+                     * discard guest flags, or manually skip the EVEX instruction.
+                     */
+                    DEFAULT;
                 } else {
-                    SETFLAGS(X_ALL, SF_SET_NODF, NAT_FLAGS_NOFUSION); // Hack to set flags in "don't care" state
+                    // Native code was emitted; continue after opcode + ModRM.
+                    addr = retaddr;
                 }
-                GETIP(ip, x7);
-                UDF();
-                *need_epilog = 1;
-                *ok = 0;
             }
             break;
         case 0x63:
