@@ -53,6 +53,20 @@ static void reset_deferred_signal(x64emu_t* emu)
     #endif
 }
 
+static void reset_avx512_state(x64emu_t* emu)
+{
+    memset(emu->zmm_hi256, 0, sizeof(emu->zmm_hi256));
+    memset(emu->zmm_hi16, 0, sizeof(emu->zmm_hi16));
+    memset(emu->opmask, 0, sizeof(emu->opmask));
+}
+
+static void copy_avx512_state(x64emu_t* dst, const x64emu_t* src)
+{
+    memcpy(dst->zmm_hi256, src->zmm_hi256, sizeof(src->zmm_hi256));
+    memcpy(dst->zmm_hi16, src->zmm_hi16, sizeof(src->zmm_hi16));
+    memcpy(dst->opmask, src->opmask, sizeof(src->opmask));
+}
+
 static void internalX64Setup(x64emu_t* emu, box64context_t *context, uintptr_t start, uintptr_t stack, int stacksize, int ownstack)
 {
     emu->context = context;
@@ -100,6 +114,8 @@ static void internalX64Setup(x64emu_t* emu, box64context_t *context, uintptr_t s
     // setup fpu regs
     reset_fpu(emu);
     emu->mxcsr.x32 = 0x1f80;
+    // Shared by heap and stack setup; x87 reset instructions preserve vectors.
+    reset_avx512_state(emu);
     // want some new jmpbuf for error recovery
     emu->flags.need_jmpbuf = 1;
     reset_deferred_signal(emu);
@@ -245,6 +261,7 @@ void CloneEmu(x64emu_t *newemu, const x64emu_t* emu)
     newemu->top = emu->top;
     newemu->fpu_stack = emu->fpu_stack;
     memcpy(newemu->ymm256, emu->ymm256, sizeof(emu->ymm256));
+    copy_avx512_state(newemu, emu);
     newemu->df = emu->df;
     newemu->op1 = emu->op1;
     newemu->op2 = emu->op2;
@@ -267,6 +284,7 @@ void CopyEmu(x64emu_t *newemu, const x64emu_t* emu)
     memcpy(newemu->x87, emu->x87, sizeof(emu->x87));
     memcpy(newemu->mmx, emu->mmx, sizeof(emu->mmx));
     memcpy(newemu->ymm256, emu->ymm256, sizeof(emu->ymm256));
+    copy_avx512_state(newemu, emu);
     memcpy(newemu->fpu_ld, emu->fpu_ld, sizeof(emu->fpu_ld));
     memcpy(newemu->fpu_ll, emu->fpu_ll, sizeof(emu->fpu_ll));
     newemu->fpu_tags = emu->fpu_tags;

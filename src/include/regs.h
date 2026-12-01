@@ -321,6 +321,25 @@ typedef union {
 		sse_regs_t hi;
 	} r;
 } avx_regs_t;
+
+/* Full-width storage for ZMM16-31; ZMM0-15 retain their existing low halves. */
+typedef union {
+	__uint128_t u128[4];
+	uint64_t q[8];
+	int64_t sq[8];
+	double d[8];
+	float f[16];
+	uint32_t ud[16];
+	int32_t sd[16];
+	uint16_t uw[32];
+	int16_t sw[32];
+	uint8_t ub[64];
+	int8_t sb[64];
+	struct {
+		avx_regs_t lo;
+		avx_regs_t hi;
+	} r;
+} zmm_regs_t;
 #pragma pack(pop)
 
 #define R_RIP emu->ip.q[0]

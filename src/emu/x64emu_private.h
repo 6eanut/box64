@@ -189,33 +189,62 @@ typedef struct x64emu_s {
     void*       res_state_32;  //32bits version of res_state
     void*       res_state_64;
     #endif
+    /*
+     * AVX-512 backing state, appended to preserve existing member offsets.
+     * ZMM0-15 share their low 256 bits with the existing XMM/YMM storage;
+     * ZMM16-31 have independent full-width storage. Each architectural bit has
+     * exactly one backing location. Opmasks are persistent state, not RVV v0.
+     * Decoding, upper-zero rules, XSAVE and signal support are added separately.
+     */
+    avx_regs_t zmm_hi256[16];
+    zmm_regs_t zmm_hi16[16];
+    uint64_t   opmask[8];
 } x64emu_t;
 
 #define EMUTYPE_NONE    0
 #define EMUTYPE_MAIN    1
 #define EMUTYPE_SIGNAL  2
 
+/*
+ * These accessors accept an architectural index in [0, 31]. Instruction
+ * decoders still enforce the register limits of each legacy/VEX/EVEX encoding.
+ * getYMM returns only bits 128-255, not an entire YMM register.
+ */
 #ifdef ARM64
 static inline sse_regs_t* getXMM(x64emu_t* emu, int i)
 {
+    if (i >= 16)
+        return &emu->zmm_hi16[i - 16].r.lo.r.lo;
     return &emu->xmm[i];
 }
 
 static inline sse_regs_t* getYMM(x64emu_t* emu, int i)
 {
+    if (i >= 16)
+        return &emu->zmm_hi16[i - 16].r.lo.r.hi;
     return &emu->ymm[i];
 }
 #else
 static inline sse_regs_t* getXMM(x64emu_t* emu, int i)
 {
+    if (i >= 16)
+        return &emu->zmm_hi16[i - 16].r.lo.r.lo;
     return box64_ymm_split ? &emu->xmm[i] : &emu->ymm256[i].r.lo;
 }
 
 static inline sse_regs_t* getYMM(x64emu_t* emu, int i)
 {
+    if (i >= 16)
+        return &emu->zmm_hi16[i - 16].r.lo.r.hi;
     return box64_ymm_split ? &emu->ymm[i] : &emu->ymm256[i].r.hi;
 }
 #endif
+
+/* Bits 256-511 of a validated architectural ZMM register index. */
+static inline avx_regs_t* getZMMHi256(x64emu_t* emu, int i)
+{
+    return i < 16 ? &emu->zmm_hi256[i] : &emu->zmm_hi16[i - 16].r.hi;
+}
 
 void EmitDiv0(x64emu_t* emu, void* addr, int code);
 #define INTR_RAISE_DIV0(emu) {emu->error |= ERR_DIVBY0;} // should rise a SIGFPE and not quit
